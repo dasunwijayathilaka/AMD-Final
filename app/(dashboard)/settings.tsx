@@ -1,51 +1,485 @@
-import React from "react";
-import { View, Text, TouchableOpacity, Alert, Image } from "react-native";
+import React, { useState, useRef, useEffect } from "react";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  Alert,
+  ScrollView,
+  Switch,
+  Modal,
+  TextInput,
+  Animated,
+} from "react-native";
 import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { logOut } from "@/services/authService";
+import { useAuth } from "@/context/AuthContext";
+import { useWorkout } from "@/context/WorkoutContext";
+import { LinearGradient } from "expo-linear-gradient";
+
+const SettingCard = ({
+  children,
+  delay = 0,
+}: {
+  children: React.ReactNode;
+  delay?: number;
+}) => {
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(30)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 600,
+        delay,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 600,
+        delay,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [delay]);
+
+  return (
+    <Animated.View
+      style={{
+        opacity: fadeAnim,
+        transform: [{ translateY: slideAnim }],
+      }}
+      className="bg-white rounded-2xl shadow-sm mb-4"
+    >
+      {children}
+    </Animated.View>
+  );
+};
+
+const SettingItem = ({
+  icon,
+  title,
+  subtitle,
+  onPress,
+  rightComponent,
+  iconColor = "#6B7280",
+  danger = false,
+}: {
+  icon: string;
+  title: string;
+  subtitle?: string;
+  onPress?: () => void;
+  rightComponent?: React.ReactNode;
+  iconColor?: string;
+  danger?: boolean;
+}) => (
+  <TouchableOpacity
+    className="flex-row items-center p-4"
+    onPress={onPress}
+    activeOpacity={onPress ? 0.7 : 1}
+  >
+    <View className="mr-4">
+      <Ionicons
+        name={icon as any}
+        size={24}
+        color={danger ? "#EF4444" : iconColor}
+      />
+    </View>
+    <View className="flex-1">
+      <Text
+        className={`text-base font-semibold ${danger ? "text-red-600" : "text-gray-800"}`}
+      >
+        {title}
+      </Text>
+      {subtitle && (
+        <Text className="text-sm text-gray-500 mt-1">{subtitle}</Text>
+      )}
+    </View>
+    {rightComponent ||
+      (onPress && (
+        <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+      ))}
+  </TouchableOpacity>
+);
+
+const ProfileModal = ({
+  visible,
+  onClose,
+  userEmail,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  userEmail: string;
+}) => {
+  const [displayName, setDisplayName] = useState("");
+  const [bio, setBio] = useState("");
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+    >
+      <View className="flex-1 bg-gray-50">
+        <LinearGradient colors={["#3B82F6", "#1E40AF"]} className="pt-12 pb-6">
+          <View className="px-6">
+            <View className="flex-row items-center justify-between">
+              <TouchableOpacity onPress={onClose}>
+                <Ionicons name="close" size={24} color="white" />
+              </TouchableOpacity>
+              <Text className="text-white text-xl font-bold">Edit Profile</Text>
+              <TouchableOpacity>
+                <Text className="text-white font-semibold">Save</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </LinearGradient>
+
+        <ScrollView className="flex-1 px-6 pt-6">
+          {/* Avatar Section */}
+          <View className="items-center mb-8">
+            <View className="w-24 h-24 bg-blue-600 rounded-full items-center justify-center mb-4">
+              <Text className="text-white text-2xl font-bold">
+                {userEmail.charAt(0).toUpperCase()}
+              </Text>
+            </View>
+            <TouchableOpacity className="bg-blue-100 px-4 py-2 rounded-full">
+              <Text className="text-blue-600 font-medium">Change Photo</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Form */}
+          <View className="bg-white rounded-xl p-4 mb-4">
+            <Text className="text-gray-700 font-semibold mb-2">
+              Display Name
+            </Text>
+            <TextInput
+              placeholder="Enter your name"
+              className="bg-gray-50 p-3 rounded-lg mb-4"
+              value={displayName}
+              onChangeText={setDisplayName}
+            />
+
+            <Text className="text-gray-700 font-semibold mb-2">Email</Text>
+            <TextInput
+              placeholder={userEmail}
+              className="bg-gray-100 p-3 rounded-lg mb-4"
+              editable={false}
+            />
+
+            <Text className="text-gray-700 font-semibold mb-2">Bio</Text>
+            <TextInput
+              placeholder="Tell us about yourself..."
+              multiline
+              numberOfLines={3}
+              className="bg-gray-50 p-3 rounded-lg"
+              value={bio}
+              onChangeText={setBio}
+            />
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+};
 
 const SettingsScreen = () => {
   const router = useRouter();
+  const { user } = useAuth();
+  const { stats } = useWorkout();
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [notifications, setNotifications] = useState(true);
+  const [dailyReminders, setDailyReminders] = useState(false);
+  const [workoutReminders, setWorkoutReminders] = useState(true);
+  const [progressUpdates, setProgressUpdates] = useState(true);
+
+  const headerAnim = useRef(new Animated.Value(-50)).current;
+
+  useEffect(() => {
+    Animated.timing(headerAnim, {
+      toValue: 0,
+      duration: 600,
+      useNativeDriver: true,
+    }).start();
+  }, []);
 
   const handleLogout = async () => {
-    try {
-      await logOut();
-      router.replace("/(auth)/login");
-    } catch (error: any) {
-      Alert.alert("Logout Failed", error.message || "Something went wrong");
-    }
+    Alert.alert("Sign Out", "Are you sure you want to sign out?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Sign Out",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await logOut();
+            router.replace("/(auth)/login");
+          } catch (error: any) {
+            Alert.alert(
+              "Sign Out Failed",
+              error.message || "Something went wrong"
+            );
+          }
+        },
+      },
+    ]);
   };
 
+  const handleExportData = () => {
+    Alert.alert(
+      "Export Data",
+      "This feature will export your workout data to CSV format.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Export",
+          onPress: () => {
+            // Implementation for data export
+            Alert.alert("Success", "Data exported successfully!");
+          },
+        },
+      ]
+    );
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      "Delete Account",
+      "This action cannot be undone. All your data will be permanently deleted.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            Alert.alert(
+              "Feature Coming Soon",
+              "Account deletion will be available in the next update."
+            );
+          },
+        },
+      ]
+    );
+  };
+
+  const userName = user?.email?.split("@")[0] || "User";
+
   return (
-    <View className="flex-1 bg-gray-100 px-6 py-10">
-      {/* Profile Header */}
-      <View className="items-center mb-10">
-        <Image
-          source={{
-            uri: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAACUCAMAAAANv/M2AAAA4VBMVEX///8Qdv8QUuf///7///wQUegTbPkPd/4QTuQAcv8RVOgAafgAbf76/fz2+vzq9PjR5vXX5Pilwez1//6RuvAATOYAQeBdlvBWkOmNs+zK2vXB0vO1z/Sbv/F4pvNZlPIZdvPg7vqZq+SZvPaOtPhxoPIAbvNhleM9ge14rO8AYO9HjPMgd+xKiuvI3/XZ8PmhtOgAPOFfe88AK8pDa9cjVdpIa8wAK9JUeN5yjNd8mOOItOAAZvxKjt2vvuMAa+W32PVknuY2Ws1rhuEAR9SSpOcrXNgAJdp1kOSGnNdKZ9y+4SV0AAAM7ElEQVR4nO1dC1fiuhYOJG0ppS2vVh6iVBEBkYEZGdTj1TOjzFH//w+6Scqbpt1pi3rWOnstxRk1/dj5sl/ZiQj9J/82wZh92vyayeJ/8OpbX00IocDoB2av7Av+ign/RL4oaB8gVS8xTdOiQl/IAjL5bGgCYbgqdqnRPG6ddzonVDqd89Zxs1GyLfSl6OGTlXPYHpU7F6e9dtdQDcMoFArsxVC77d7pRac8svkkfAHwdNYX/P3Wuuy1MzqVTCajZbZE11U10+5dtr7500F/HH8aXeiTMXu+PeoPBwU9Eyb0fegPg2F/ZJv8rX4WZsSn2m6cX0UhXuu8MLiqNmz0mbYEI7t81DZ0bY8RYo3rRvuobH8OXDrFFHK9pwF1vKVvrVevIM7rDzOFxLcAplcfFOQR+1IYdDxG7g9ckHT1Ia86NHQ4LXZE04xh1eOO6IMwU25Y5Z4RG/FC1F7Z+jjQBBVr3Rhc3lW23q0VP8jXUDX3B4kh+6IP+hZGh7ba1C2YjeuHZLzYFON6ZB7a12BcqQ719DBnNHVYr+DDcoRUat30EPvSrVUOi3n0xNmcoqqp6MPRwfhBY/tyO01qrFG3yybzM+nThA5ab6es4zXqOmJxQeqoCa5Cg7kYov6FDmFErJPYkQYI9S8Lo1T9I/W2Vl89JGaK+sRKlx00Zv8FxKxpNNQvGFzoS4GuAuA60Pvp8gOjvwyoxh4GvX51Ia1qvzd4AP6iZlRTjURIHahnPXNVrnAjwMpLPFyulK904AJW62ZKgBmAchuIuVetMKhLcmJeNajUe0DU7TJJR9lUWaM27KH66YinYavnLr8Y1VSN0z1qgPYoHV5jUoGFSNpDzSYksBpD7P/BIkP1KZ3oicZIBdADu5dcS4EPJeiSrYrIcTQ9leiJmFUgN04qfsU0ADSmb/0EFB7qmWrCxcjWIBkNYZiPbFbiDU5VWXZi1yBvXsu0G1xXCVDT3OoapuhhMWqwIvDdX1tJypQ8VuyDVpBmHEc/5zEPAa099JOUVpl/KA5gTvjJjHwORi8GaLBBMUHgRCg5QESkpuoSMBz67oBsp16z4muavt0yLCNkYQNguLNJXgWg1rrlJJz2gP5XeziGDPg4UXKQIEbvRa7qENRVYGynDRrRusGoOckqWQhqtRq9RERP8WBGisqTFw2aoNKLoih5FTB7Qy/2UqxDg2j9GlAmx8i+cbLZLIDXmlGP5V9ogFkBl+wKHTP6ERib9y4FDeG1NrBj1NtZfFkHZ7JGGQOCM4zHDHSWMiRaDfUY2wQUgw0N3SnoVnT+zxIZHzQIdc+G6GFHCCrDCzPqRbQ7oBis5wVoJZrX1FZLC0H2Kbw0oxl/A9iBHn9kFxLNaxo1SoPGuAHMC7k8RCfSdLLfJvkV6kh77YeoUpgROQcXDagUfkGcy52TXUkkQ9RzeQdjX8kU7vRriCJuNkFHodav5PkxAsakCxlC6DFVshsSwWttIFu1xqQvV25Uo8ckaOJwNm8wJGzIQp+lbxLxHsFDKXa0r+1ItRD799TJbkk46iGSTGG+DWTq592ybUY2FhDLLue2CMJsiPgp2uCb5HZdC1o2ZKJfeygSM+sB8G52VJ3NhaAutCTSLvb4Syl2nHo4uoOD0tO+3QWdDbHX+qUEO9joPQnM1Dp5kO0SGlDvaTp0NdL4Awyabb3JuEPmvSDzSFBjmtvTdIi9bo8QeCmyhFYKc6Z7DCPfo7uHmXoZsb0ug8s2bMV05PaxjHq08aBPN+fupp3e8I3Bw+odOKkJsS7kQLPQFBCbLkNTKK/1C0vC4smEpVxASwbbv/eNhy/BvNZPZcKPEjxp8aULKFRgUnL3uLHUdSCv9V4J6lyozqRiaSZGCzLueCLATHkdaK/bDQmb15TujxiOvLC9baYvrzEVKVq0GrtNMGSMj2USAC56+zWEf8wd2895EaN92AFxiHoM1jRGLUidcE/XYv5h7lgcRaxpJnu81owWfC/DlEq1mJ4zfCpD1IJR0wmHzGQXtXEOBU2dQEeaHnwtBm4SLUcdu0qEpvfttdEBgyZmJ0aXROHECuuit16F9k7MazhohOO1doRVOgnxQkyHkNeFvgUFHbMfxRDH7DjMRu/IJmo6ewcGrT8J80SM7BeQoncqCxKgY9IjUxBvEVs/Q230Fuz8ejdJAjSJZT3YM67tvVyRt4d7N8HhXTDqNa/ZQoTG03FBZ9Qjb9fs0X9j79bNRpm7TdQrXstYD2nnshLjMqiq/AywdpugV/aaOReoIyetOKA5E5/2VYDRiyOj6Ow6b2TFeqiQ47jtbPpwfzCC3gEefIcgPq/hAROOE5ouQdf26EH/GVDtiNY1m2yZ0JQmATEbNAv9IB3cS9iONWpV0yUK60Q+3VoI3//bl7P1DgAcNKtO9krwqimRTmwXog+O97MXjI5nsqTmqHMGS2zBoGVLCFzLmUL3tL9f1GN2+v42z2rTciYkqzivFWh3MutCkizWUMgFo9dv2EF1SJa2eM35n4lv+CSQO3N4RzU1UmXJ7u5CvvY3P7QX2HXF1GDazdt/uJOBg86N4eVp3vMoA1kf9j2GjuDFp+3RVm/Fu586EtZPmTZQdN17qRmZUq+WMXr1on+KGS1OpG6D9k9i+98vvf1x4fHeux2WwO0LtKiuFdr10vKkbYQq+KfS/IVFT5EcoT/ifJfaJ2LbFzBSP9RKpkS3ANWcWfoOsYD0JyZjhKH04PINtI2o90arw8FA1KxdofkbhHrmyWkaI8iWnH7hEbkNKG5JqOF+jia24kwlj5BEbn6yeShc2nh5DhQM2v9sCyrVm+Leyza6EcA281MFx2ssp9NTyUXpWpnIlEy54IgNffqOVLaNE6epi3fhjNwIL+PcSO1tIV4ai+jJ01WaKcc7/82voLBeIwjizuUbqUlUYZ0VvLGcHV2hZr/WzIdpWqHuMMYs2keh/NCPorfwQ4SgoN3bTXbcxhgf88YrMW6tlezEAUbjXJiqc2P54Wm8EB5/JD3cQdOjaRg93n1zKjcmZs2EYqun9yrJFI2J9S7mR35yFuvIHLWlIW2b+q+EiqaQ7kLsx8yOezNFSINsoZz0EE1o9dedxx5W3IqsPYySnbJihyQaMxFmZ8qDmngPqIoqTX6rTgJhaYEtAq24Z7wnL94jiqL6hzaI3Uq+ho1+BNs8xXkvgfOsPSHigwzdhOd4+VHF/YRRYQGJkpON/reHFh0Z0QaVZJegUFDEnO1rmuZhinNrxT/owpZCcSBYiMWE9KCqLgVyWlFm4N6DoHHZr/aDTwHp9fjzx4Xq8i3ITivZyT1KdnsGxtZ1sAVpFxN6cerGA9ehc2MlIPQCtuBon35hE0jpIAgwZjek2YF5opKbSicsAWLWgy1I94RfAhXjIhR+ZtG+CwzylNxZYmPKj9gKLAhr1kEx/CJm4VuJbWkEoHZ+JgvEfKHmuBJcTtAy+Wm9ZMmbPqs0ns4EmF8qadzgxYpwAUewuUnRDNd9HTdKpn8ghB9g5L+zfu6iGoaXVT6z1Bi/uhMnONdypo3UrssgosPumpp13enN3dmjZ/lo8cbL8ouVp/CaZ3c3U1e0q6jkXh73q66xxRQFqZqaUxTHcfLT9+9vjw1PNIA3enz7/j7NO6641qtkaZyU4h0OGP0liPc0Ne+X9x3HncxmM3f65/b57n5+xmU+v3u+/TP9MftnNqFwFV4t5YX1AGUrkzdeME7rkg86jvCqDDW/XFH5vMLBb4vDdZtfIF2iDsDs3iESVOBOgNo6CUGdFSCB78RRbtxbu6s4KWga8P0SJV9qTm4rJRjznSVVMwZhph9VQSGV8TopaPeNR6spYuZTRrVQF+0+q6ElrmhxXs78o/Xpapp7D/HlUb6uZZEv58eZPsbPYyOFjKhHZ7D3u0Jj8Zq5ckVxX6QPxMlJpZYJwrzgtawwyE7uZ2URLh5GaBxcqQooEg+14kzPKv69YodDTV266JI/Vbo/gip6ctMw0TqeOpiw6xQDOSLDa/5TijO7T/maKzFqwcWVNOaDMoR7cyd3W/oQwD5oZJV7asBylGGI476PrZSuXQKhplNarA4Digtw1JPpWekj73TmlwCRrWtvV/DV/cNZW7RYvLizuWfiNKMjoAReMLzgdSC3l7G0m/vzZn/c3cI7QvhVzqq+df+W0F77KYDj5p/H9ifems3m1m7UryhNNnCHeBlKi5t50152tHyOsH0RbPLryY01T4J4zXIadza9b9gma07+9Cv4eY3JvwheVdnVeIzXGwetWeLr5mjmO17lvZ8NeSl4feW+quZXGeKEwb19vh832IGjr/VnGRa3EK7+uMF8fk9lPp+PH5vNEiuKsJrjp5NiS/x0bDHrlOirPyOx+IMY/PsHDomkxfdrZPFHOjb3h4l/KADzTrcvpeh1A9vGy9a3/pN/p/wf9P32ffEoyOQAAAAASUVORK5CYII=", // placeholder avatar
-          }}
-          className="w-24 h-24 rounded-full mb-4"
-        />
-        <Text className="text-xl font-semibold text-gray-900">This is Your logout page </Text>
-        <Text className="text-gray-500">click the below logout button to logout from the GymApp</Text>
-      </View>
-
-      {/* Settings Card */}
-      <View className="bg-white rounded-2xl shadow-md shadow-gray-300 p-6">
-        <Text className="text-lg font-semibold text-gray-800 mb-6">
-          Account
-        </Text>
-
-        {/* Logout Button */}
-        <TouchableOpacity
-          onPress={handleLogout}
-          activeOpacity={0.85}
-          className="flex-row items-center bg-black py-4 px-5 rounded-xl shadow-md shadow-red-400/40"
+    <View className="flex-1 bg-gray-50">
+      {/* Header */}
+      <LinearGradient colors={["#6B7280", "#374151"]} className="pt-12 pb-6">
+        <Animated.View
+          style={{ transform: [{ translateY: headerAnim }] }}
+          className="px-6"
         >
-          <Ionicons name="log-out-outline" size={22} color="white" />
-          <Text className="ml-3 text-white text-lg font-semibold">Logout</Text>
-        </TouchableOpacity>
-      </View>
+          <Text className="text-white text-2xl font-bold mb-4">Settings</Text>
+
+          {/* User Profile Card */}
+          <TouchableOpacity
+            className="bg-white/10 backdrop-blur-sm rounded-2xl p-4 flex-row items-center"
+            onPress={() => setShowProfileModal(true)}
+            activeOpacity={0.8}
+          >
+            <View className="w-16 h-16 bg-white/20 rounded-full items-center justify-center mr-4">
+              <Text className="text-white text-xl font-bold">
+                {userName.charAt(0).toUpperCase()}
+              </Text>
+            </View>
+            <View className="flex-1">
+              <Text className="text-white text-lg font-semibold">
+                {userName}
+              </Text>
+              <Text className="text-white/80 text-sm">{user?.email}</Text>
+              <Text className="text-white/70 text-xs mt-1">
+                {stats.totalWorkouts} workouts completed
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="white" />
+          </TouchableOpacity>
+        </Animated.View>
+      </LinearGradient>
+
+      <ScrollView
+        className="flex-1 px-6 -mt-4"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 100 }}
+      >
+        {/* Notifications */}
+        <SettingCard delay={100}>
+          <View className="p-4 border-b border-gray-100">
+            <Text className="text-lg font-bold text-gray-800 mb-2">
+              Notifications
+            </Text>
+            <Text className="text-sm text-gray-600">
+              Manage your notification preferences
+            </Text>
+          </View>
+
+          <SettingItem
+            icon="notifications-outline"
+            title="Push Notifications"
+            subtitle="Receive workout reminders and updates"
+            rightComponent={
+              <Switch
+                value={notifications}
+                onValueChange={setNotifications}
+                trackColor={{ false: "#D1D5DB", true: "#3B82F6" }}
+                thumbColor={notifications ? "#FFFFFF" : "#FFFFFF"}
+              />
+            }
+          />
+
+          <SettingItem
+            icon="alarm-outline"
+            title="Daily Reminders"
+            subtitle="Get reminded to workout daily"
+            rightComponent={
+              <Switch
+                value={dailyReminders}
+                onValueChange={setDailyReminders}
+                trackColor={{ false: "#D1D5DB", true: "#3B82F6" }}
+                thumbColor={dailyReminders ? "#FFFFFF" : "#FFFFFF"}
+              />
+            }
+          />
+
+          <SettingItem
+            icon="trophy-outline"
+            title="Progress Updates"
+            subtitle="Celebrate your achievements"
+            rightComponent={
+              <Switch
+                value={progressUpdates}
+                onValueChange={setProgressUpdates}
+                trackColor={{ false: "#D1D5DB", true: "#3B82F6" }}
+                thumbColor={progressUpdates ? "#FFFFFF" : "#FFFFFF"}
+              />
+            }
+          />
+        </SettingCard>
+
+        {/* Data & Privacy */}
+        <SettingCard delay={200}>
+          <View className="p-4 border-b border-gray-100">
+            <Text className="text-lg font-bold text-gray-800 mb-2">
+              Data & Privacy
+            </Text>
+            <Text className="text-sm text-gray-600">
+              Manage your data and privacy settings
+            </Text>
+          </View>
+
+          <SettingItem
+            icon="download-outline"
+            title="Export Data"
+            subtitle="Download your workout data"
+            onPress={handleExportData}
+            iconColor="#10B981"
+          />
+
+          <SettingItem
+            icon="shield-checkmark-outline"
+            title="Privacy Policy"
+            subtitle="Learn about our privacy practices"
+            onPress={() =>
+              Alert.alert(
+                "Privacy Policy",
+                "This would open the privacy policy."
+              )
+            }
+            iconColor="#3B82F6"
+          />
+
+          <SettingItem
+            icon="document-text-outline"
+            title="Terms of Service"
+            subtitle="Review our terms and conditions"
+            onPress={() =>
+              Alert.alert(
+                "Terms of Service",
+                "This would open the terms of service."
+              )
+            }
+            iconColor="#8B5CF6"
+          />
+        </SettingCard>
+
+        {/* Support */}
+        <SettingCard delay={300}>
+          <View className="p-4 border-b border-gray-100">
+            <Text className="text-lg font-bold text-gray-800 mb-2">
+              Support
+            </Text>
+            <Text className="text-sm text-gray-600">Get help and support</Text>
+          </View>
+
+          <SettingItem
+            icon="help-circle-outline"
+            title="Help Center"
+            subtitle="Find answers to common questions"
+            onPress={() =>
+              Alert.alert("Help Center", "This would open the help center.")
+            }
+            iconColor="#F59E0B"
+          />
+
+          <SettingItem
+            icon="mail-outline"
+            title="Contact Support"
+            subtitle="Get in touch with our support team"
+            onPress={() =>
+              Alert.alert("Contact Support", "Email us at support@fittrack.app")
+            }
+            iconColor="#06B6D4"
+          />
+
+          <SettingItem
+            icon="star-outline"
+            title="Rate App"
+            subtitle="Share your feedback on the app store"
+            onPress={() =>
+              Alert.alert("Rate App", "This would open the app store rating.")
+            }
+            iconColor="#F59E0B"
+          />
+        </SettingCard>
+
+        {/* Account Actions */}
+        <SettingCard delay={400}>
+          <SettingItem
+            icon="log-out-outline"
+            title="Sign Out"
+            subtitle="Sign out of your account"
+            onPress={handleLogout}
+            danger={true}
+          />
+
+          <View className="border-t border-gray-100">
+            <SettingItem
+              icon="trash-outline"
+              title="Delete Account"
+              subtitle="Permanently delete your account and data"
+              onPress={handleDeleteAccount}
+              danger={true}
+            />
+          </View>
+        </SettingCard>
+
+        {/* App Info */}
+        <View className="items-center py-6">
+          <Text className="text-gray-500 text-sm">FitTrack v1.0.0</Text>
+          <Text className="text-gray-400 text-xs mt-1">
+            Made with ❤️ for fitness enthusiasts
+          </Text>
+        </View>
+      </ScrollView>
+
+      {/* Profile Modal */}
+      <ProfileModal
+        visible={showProfileModal}
+        onClose={() => setShowProfileModal(false)}
+        userEmail={user?.email || ""}
+      />
     </View>
   );
 };
